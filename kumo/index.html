@@ -25,10 +25,10 @@
   <script>
     // ====== CONFIG ======
     const SCENE_TIME = 9000;   // duree de l'ecran anime (ms)
-    const PIC_TIME   = 6000;   // duree de l'image du pays (ms)
+    const PIC_TIME   = 6000;   // duree de chaque image fixe (ms)
     const FADE_TIME  = 500;    // doit correspondre a la transition CSS (ms)
     const FPS        = 24;     // cadence des particules
-    const PIC_SRC    = 'https://lord-meca.github.io/ketto-loading-screen-xmas-temp/sources-chaudes.jpg';
+    const BASE       = 'https://lord-meca.github.io/ketto-loading-screen-xmas-temp/';
     // ====================
 
     const frame = document.getElementById('frame');
@@ -125,32 +125,45 @@
     function startFx() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(loop); }
     function stopFx()  { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, W, H); }
 
-    // ---- enchainement : scene animee -> image du pays -> ... ----
+    // ---- enchainement : village anime -> shoton -> map neige -> ... ----
+    const SLIDES = [
+      { scene: true, time: SCENE_TIME },
+      { src: BASE + 'shoton.jpg',    time: PIC_TIME },
+      { src: BASE + 'map-neige.jpg', time: PIC_TIME }
+    ];
+    SLIDES.forEach(s => { if (s.src) { const im = new Image(); im.src = s.src; } });   // prechargement
+
     function showScene() { pic.style.display = 'none'; frame.style.display = 'block'; }
-    function showPic()   { frame.style.display = 'none'; pic.style.display = 'block'; }
+    function showPic(src, ready) {
+      frame.style.display = 'none';
+      let fired = false; const done = () => { if (!fired) { fired = true; ready(); } };
+      setTimeout(done, 3000);                       // securite
+      pic.style.display = 'block';
+      if (pic.getAttribute('src') === src && pic.complete) { done(); return; }
+      pic.onload = done; pic.onerror = done; pic.src = src;
+    }
 
-    function cycle(isScene) {
-      (isScene ? showScene : showPic)();
-      fade.className = 'clear';                                   // fondu depuis le noir
-      setTimeout(() => {
-        if (isScene) { FX.reset(); startFx(); }
+    function cycle(i) {
+      const s = SLIDES[i];
+      const begin = () => {
+        fade.className = 'clear';                                  // fondu depuis le noir
         setTimeout(() => {
-          stopFx();
-          fade.className = '';                                    // fondu vers le noir
-          setTimeout(() => cycle(!isScene), FADE_TIME + 30);
-        }, isScene ? SCENE_TIME : PIC_TIME);
-      }, FADE_TIME);
+          if (s.scene) { FX.reset(); startFx(); }
+          setTimeout(() => {
+            stopFx();
+            fade.className = '';                                   // fondu vers le noir
+            setTimeout(() => cycle((i + 1) % SLIDES.length), FADE_TIME + 30);
+          }, s.time);
+        }, FADE_TIME);
+      };
+      if (s.scene) { showScene(); begin(); } else showPic(s.src, begin);
     }
 
-    let ready = 0, started = false;
-    function go() { if (started) return; started = true; cycle(true); }
-    function oneReady() { if (++ready >= 2) setTimeout(go, 100); }
-    function bind(img) {
-      if (img.complete && img.naturalWidth) oneReady(); else { img.onload = oneReady; img.onerror = oneReady; }
-    }
-    pic.src = PIC_SRC;
-    bind(sceneImg); bind(pic);
-    setTimeout(go, 4000);   // securite : on demarre quand meme si une image traine
+    let started = false;
+    function go() { if (started) return; started = true; cycle(0); }
+    if (sceneImg.complete && sceneImg.naturalWidth) setTimeout(go, 100);
+    else { sceneImg.onload = () => setTimeout(go, 100); sceneImg.onerror = go; }
+    setTimeout(go, 4000);   // securite : on demarre quand meme si l'image traine
   </script>
 </body>
 </html>
