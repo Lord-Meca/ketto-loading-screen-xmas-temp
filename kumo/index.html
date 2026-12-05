@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loading Screen</title>
+  <style>
+    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+    #frame { position:fixed; overflow:hidden; background:#000; }
+    #sceneImg, #fx { position:absolute; top:0; left:0; width:100%; height:100%; }
+    #pic { position:fixed; top:0; left:0; width:100%; height:100%; object-fit:cover; display:none; }
+    #fade {
+      position:fixed; top:0; left:0; width:100%; height:100%;
+      background:#000; opacity:1; pointer-events:none; z-index:10;
+      -webkit-transition:opacity 0.5s linear; transition:opacity 0.5s linear;
+    }
+    #fade.clear { opacity:0; }
+  </style>
+</head>
+<body>
+  <div id="frame"><img id="sceneImg" src="scene.jpg" alt="" draggable="false"><canvas id="fx" width="480" height="270"></canvas></div>
+  <img id="pic" alt="" draggable="false">
+  <div id="fade"></div>
+
+  <script>
+    // ====== CONFIG ======
+    const SCENE_TIME = 9000;   // duree de l'ecran anime (ms)
+    const PIC_TIME   = 6000;   // duree de l'image du pays (ms)
+    const FADE_TIME  = 500;    // doit correspondre a la transition CSS (ms)
+    const FPS        = 24;     // cadence des particules
+    const PIC_SRC    = 'https://lord-meca.github.io/ketto-loading-screen-xmas-temp/sources-chaudes.jpg';
+    // ====================
+
+    const frame = document.getElementById('frame');
+    const sceneImg = document.getElementById('sceneImg');
+    const pic = document.getElementById('pic');
+    const fade = document.getElementById('fade');
+    const cv = document.getElementById('fx');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+
+    // cadre 16:9 centre (sans min() pour les vieux navigateurs)
+    function layout() {
+      const w = window.innerWidth, h = window.innerHeight;
+      let fw = w, fh = w * 9 / 16;
+      if (fh > h) { fh = h; fw = h * 16 / 9; }
+      frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
+      frame.style.left = ((w - fw) / 2) + 'px'; frame.style.top = ((h - fh) / 2) + 'px';
+    }
+    layout(); window.addEventListener('resize', layout);
+
+    // sprite de halo pre-calcule (beaucoup moins cher qu'un degrade par particule)
+    function sprite(c0, c1) {
+      const s = document.createElement('canvas'); s.width = s.height = 64;
+      const g = s.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, c0); gr.addColorStop(1, c1);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return s;
+    }
+
+    const FX = (function () {
+      const CX = .66, CY = .5, RX = .22, RY = .4;     // zone du personnage
+      const eye = sprite('rgba(140,220,255,0.9)', 'rgba(60,140,255,0)');
+      const EYES = [[.69, .23], [.723, .23]];
+      const SN = [];
+      for (let i = 0; i < 45; i++) SN.push({ x: Math.random() * W, y: Math.random() * H, v: rnd(.5, 1.4), s: Math.random() < .3 ? 3 : 2, p: rnd(0, 6.28) });
+      let tk = 0;
+      function snow() {
+        tk++;
+        ctx.fillStyle = 'rgba(240,250,255,0.85)';
+        const wd = 1.2 + Math.sin(tk * .02) * .6;
+        for (let i = 0; i < SN.length; i++) {
+          const f = SN[i];
+          f.y += f.v; f.x -= wd * f.v * .5 + Math.sin(tk * .05 + f.p) * .2;
+          if (f.y > H) { f.y = -4; f.x = Math.random() * W * 1.2; }
+          if (f.x < -4) f.x = W + 2;
+          ctx.fillRect(f.x, f.y, f.s, f.s);
+        }
+      }
+      let B = [];
+      function reset() { B = []; tk = 0; }
+      function bolt() {
+        const t = rnd(0, 6.283), r = rnd(.9, 1.1);
+        let x = (CX + Math.cos(t) * RX * r) * W, y = (CY + Math.sin(t) * RY * r) * H, a = t + rnd(-.4, .4);
+        const n = 6, st = rnd(.08, .14) * W / n, pts = [[x, y]];
+        for (let i = 0; i < n; i++) { a += rnd(-.7, .7); x += Math.cos(a) * st; y += Math.sin(a) * st; pts.push([x, y]); }
+        B.push({ pts: pts, life: 0, max: 8 });
+      }
+      function step() {
+        // lueur des yeux (pulse doux)
+        ctx.globalCompositeOperation = 'lighter';
+        const pulse = .55 + .35 * Math.sin(tk * .15), er = W * .03;
+        ctx.globalAlpha = pulse;
+        for (let i = 0; i < EYES.length; i++) ctx.drawImage(eye, EYES[i][0] * W - er, EYES[i][1] * H - er, er * 2, er * 2);
+        ctx.globalAlpha = 1;
+        // eclairs bleus
+        if (tk % 12 === 0 && Math.random() < .8) bolt();
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        for (let i = B.length - 1; i >= 0; i--) {
+          const b = B[i]; b.life++;
+          if (b.life >= b.max) { B.splice(i, 1); continue; }
+          const a = 1 - b.life / b.max;
+          ctx.beginPath();
+          for (let k = 0; k < b.pts.length; k++) { k ? ctx.lineTo(b.pts[k][0], b.pts[k][1]) : ctx.moveTo(b.pts[k][0], b.pts[k][1]); }
+          ctx.strokeStyle = 'rgba(60,160,255,' + (a * .6) + ')'; ctx.lineWidth = 3.5; ctx.stroke();
+          ctx.strokeStyle = 'rgba(235,250,255,' + a + ')'; ctx.lineWidth = 1.4; ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        snow();
+      }
+      return { step: step, reset: reset };
+    })();
+
+    // ---- boucle d'animation (arretee pendant les transitions) ----
+    let running = false, raf = 0, last = 0;
+    function loop(t) {
+      if (!running) return;
+      raf = requestAnimationFrame(loop);
+      if (t - last < 1000 / FPS) return;
+      last = t;
+      ctx.clearRect(0, 0, W, H);
+      FX.step();
+    }
+    function startFx() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(loop); }
+    function stopFx()  { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, W, H); }
+
+    // ---- enchainement : scene animee -> image du pays -> ... ----
+    function showScene() { pic.style.display = 'none'; frame.style.display = 'block'; }
+    function showPic()   { frame.style.display = 'none'; pic.style.display = 'block'; }
+
+    function cycle(isScene) {
+      (isScene ? showScene : showPic)();
+      fade.className = 'clear';                                   // fondu depuis le noir
+      setTimeout(() => {
+        if (isScene) { FX.reset(); startFx(); }
+        setTimeout(() => {
+          stopFx();
+          fade.className = '';                                    // fondu vers le noir
+          setTimeout(() => cycle(!isScene), FADE_TIME + 30);
+        }, isScene ? SCENE_TIME : PIC_TIME);
+      }, FADE_TIME);
+    }
+
+    let ready = 0, started = false;
+    function go() { if (started) return; started = true; cycle(true); }
+    function oneReady() { if (++ready >= 2) setTimeout(go, 100); }
+    function bind(img) {
+      if (img.complete && img.naturalWidth) oneReady(); else { img.onload = oneReady; img.onerror = oneReady; }
+    }
+    pic.src = PIC_SRC;
+    bind(sceneImg); bind(pic);
+    setTimeout(go, 4000);   // securite : on demarre quand meme si une image traine
+  </script>
+</body>
+</html>

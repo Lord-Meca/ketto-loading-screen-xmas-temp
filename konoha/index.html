@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loading Screen</title>
+  <style>
+    html, body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:#000; }
+    #frame { position:fixed; overflow:hidden; background:#000; }
+    #sceneImg, #fx { position:absolute; top:0; left:0; width:100%; height:100%; }
+    #pic { position:fixed; top:0; left:0; width:100%; height:100%; object-fit:cover; display:none; }
+    #fade {
+      position:fixed; top:0; left:0; width:100%; height:100%;
+      background:#000; opacity:1; pointer-events:none; z-index:10;
+      -webkit-transition:opacity 0.5s linear; transition:opacity 0.5s linear;
+    }
+    #fade.clear { opacity:0; }
+  </style>
+</head>
+<body>
+  <div id="frame"><img id="sceneImg" src="scene.jpg" alt="" draggable="false"><canvas id="fx" width="480" height="270"></canvas></div>
+  <img id="pic" alt="" draggable="false">
+  <div id="fade"></div>
+
+  <script>
+    // ====== CONFIG ======
+    const SCENE_TIME = 9000;   // duree de l'ecran anime (ms)
+    const PIC_TIME   = 6000;   // duree de l'image du pays (ms)
+    const FADE_TIME  = 500;    // doit correspondre a la transition CSS (ms)
+    const FPS        = 24;     // cadence des particules
+    const PIC_SRC    = 'https://lord-meca.github.io/ketto-loading-screen-xmas-temp/sources-chaudes.jpg';
+    // ====================
+
+    const frame = document.getElementById('frame');
+    const sceneImg = document.getElementById('sceneImg');
+    const pic = document.getElementById('pic');
+    const fade = document.getElementById('fade');
+    const cv = document.getElementById('fx');
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const rnd = (a, b) => a + Math.random() * (b - a);
+
+    // cadre 16:9 centre (sans min() pour les vieux navigateurs)
+    function layout() {
+      const w = window.innerWidth, h = window.innerHeight;
+      let fw = w, fh = w * 9 / 16;
+      if (fh > h) { fh = h; fw = h * 16 / 9; }
+      frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
+      frame.style.left = ((w - fw) / 2) + 'px'; frame.style.top = ((h - fh) / 2) + 'px';
+    }
+    layout(); window.addEventListener('resize', layout);
+
+    // sprite de halo pre-calcule (beaucoup moins cher qu'un degrade par particule)
+    function sprite(c0, c1) {
+      const s = document.createElement('canvas'); s.width = s.height = 64;
+      const g = s.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, c0); gr.addColorStop(1, c1);
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      return s;
+    }
+
+    const FX = (function () {
+      const ice = sprite('rgba(150,225,255,0.30)', 'rgba(60,150,255,0)');
+      const E = [
+        { x: .47, y: .2, w: .07, s: .07 },    // dragon de glace
+        { x: .94, y: .17, w: .03, s: .05 },   // flamme de la main
+        { x: .78, y: .75, w: .13, s: .08 }    // tourbillon du buste
+      ];
+      const MAXG = 14;
+      let G = [];
+      const SN = [];
+      for (let i = 0; i < 45; i++) SN.push({ x: Math.random() * W, y: Math.random() * H, v: rnd(.5, 1.4), s: Math.random() < .3 ? 3 : 2, p: rnd(0, 6.28) });
+      let tk = 0;
+      function snow() {
+        tk++;
+        ctx.fillStyle = 'rgba(240,250,255,0.85)';
+        const wd = 1.2 + Math.sin(tk * .02) * .6;
+        for (let i = 0; i < SN.length; i++) {
+          const f = SN[i];
+          f.y += f.v; f.x -= wd * f.v * .5 + Math.sin(tk * .05 + f.p) * .2;
+          if (f.y > H) { f.y = -4; f.x = Math.random() * W * 1.2; }
+          if (f.x < -4) f.x = W + 2;
+          ctx.fillRect(f.x, f.y, f.s, f.s);
+        }
+      }
+      function reset() { G = []; tk = 0; }
+      function step() {
+        ctx.globalCompositeOperation = 'lighter';
+        if (G.length < MAXG && Math.random() < .5) {
+          const e = E[(Math.random() * E.length) | 0];
+          G.push({ x: e.x + rnd(-e.w, e.w), y: e.y + rnd(-.03, .05), vy: -rnd(.001, .003), r: e.s * rnd(.7, 1.2), life: 0, max: rnd(30, 50) });
+        }
+        for (let i = G.length - 1; i >= 0; i--) {
+          const p = G[i]; p.life++; const t = p.life / p.max;
+          if (t >= 1) { G.splice(i, 1); continue; }
+          p.y += p.vy;
+          const r = p.r * W * 1.3;
+          ctx.globalAlpha = Math.sin(t * Math.PI);
+          ctx.drawImage(ice, p.x * W - r, p.y * H - r, r * 2, r * 2);
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        snow();
+      }
+      return { step: step, reset: reset };
+    })();
+
+    // ---- boucle d'animation (arretee pendant les transitions) ----
+    let running = false, raf = 0, last = 0;
+    function loop(t) {
+      if (!running) return;
+      raf = requestAnimationFrame(loop);
+      if (t - last < 1000 / FPS) return;
+      last = t;
+      ctx.clearRect(0, 0, W, H);
+      FX.step();
+    }
+    function startFx() { if (running) return; running = true; last = 0; raf = requestAnimationFrame(loop); }
+    function stopFx()  { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, W, H); }
+
+    // ---- enchainement : scene animee -> image du pays -> ... ----
+    function showScene() { pic.style.display = 'none'; frame.style.display = 'block'; }
+    function showPic()   { frame.style.display = 'none'; pic.style.display = 'block'; }
+
+    function cycle(isScene) {
+      (isScene ? showScene : showPic)();
+      fade.className = 'clear';                                   // fondu depuis le noir
+      setTimeout(() => {
+        if (isScene) { FX.reset(); startFx(); }
+        setTimeout(() => {
+          stopFx();
+          fade.className = '';                                    // fondu vers le noir
+          setTimeout(() => cycle(!isScene), FADE_TIME + 30);
+        }, isScene ? SCENE_TIME : PIC_TIME);
+      }, FADE_TIME);
+    }
+
+    let ready = 0, started = false;
+    function go() { if (started) return; started = true; cycle(true); }
+    function oneReady() { if (++ready >= 2) setTimeout(go, 100); }
+    function bind(img) {
+      if (img.complete && img.naturalWidth) oneReady(); else { img.onload = oneReady; img.onerror = oneReady; }
+    }
+    pic.src = PIC_SRC;
+    bind(sceneImg); bind(pic);
+    setTimeout(go, 4000);   // securite : on demarre quand meme si une image traine
+  </script>
+</body>
+</html>
