@@ -15,6 +15,13 @@
       -webkit-transition:opacity 0.5s linear; transition:opacity 0.5s linear;
     }
     #fade.clear { opacity:0; }
+    #oh {
+      position:absolute; opacity:0; pointer-events:none; white-space:nowrap;
+      font-family:Impact,'Arial Black',sans-serif; font-size:1em; letter-spacing:.03em; color:#fff;
+      text-shadow:-.05em -.05em 0 #0a2a7a, .05em -.05em 0 #0a2a7a, -.05em .05em 0 #0a2a7a, .05em .05em 0 #0a2a7a, 0 -.06em 0 #0a2a7a, 0 .06em 0 #0a2a7a, -.06em 0 0 #0a2a7a, .06em 0 0 #0a2a7a, 0 0 .4em #3aa0ff;
+      -webkit-transition:opacity .35s linear; transition:opacity .35s linear;
+    }
+    #oh.on { opacity:1; }
   </style>
 </head>
 <body>
@@ -48,6 +55,7 @@
       const w = window.innerWidth, h = window.innerHeight;
       let fw = w, fh = w * 9 / 16;
       if (fh > h) { fh = h; fw = h * 16 / 9; }
+      frame.style.fontSize = (fw * 0.045) + 'px';
       frame.style.width = fw + 'px'; frame.style.height = fh + 'px';
       frame.style.left = ((w - fw) / 2) + 'px'; frame.style.top = ((h - fh) / 2) + 'px';
     }
@@ -82,7 +90,17 @@
         }
       }
       let B = [];
-      function reset() { B = []; tk = 0; }
+      const ohEl = document.createElement('div');
+      ohEl.id = 'oh'; ohEl.textContent = 'OH OH OH'; frame.appendChild(ohEl);
+      const OHP = [[.54, .1], [.87, .1], [.53, .3], [.88, .3]];   // autour de la tete
+      function ohShow() {
+        const p = OHP[(Math.random() * OHP.length) | 0];
+        ohEl.style.left = (p[0] * 100) + '%'; ohEl.style.top = (p[1] * 100) + '%';
+        ohEl.style.webkitTransform = ohEl.style.transform = 'translate(-50%,-50%) rotate(' + rnd(-.2, .2) + 'rad)';
+        ohEl.className = 'on';
+        setTimeout(() => { ohEl.className = ''; }, 3000);
+      }
+      function reset() { B = []; tk = 0; ohEl.className = ''; }
       function bolt() {
         const t = rnd(0, 6.283), r = rnd(.9, 1.1);
         let x = (CX + Math.cos(t) * RX * r) * W, y = (CY + Math.sin(t) * RY * r) * H, a = t + rnd(-.4, .4);
@@ -91,6 +109,7 @@
         B.push({ pts: pts, life: 0, max: 8 });
       }
       function step() {
+        if (tk === 58) ohShow();   // texte apres ~2,5 s
         // lueur des yeux (pulse doux)
         ctx.globalCompositeOperation = 'lighter';
         const pulse = .55 + .35 * Math.sin(tk * .15), er = W * .03;
