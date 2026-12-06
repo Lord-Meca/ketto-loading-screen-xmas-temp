@@ -21,6 +21,9 @@
   <div id="frame"><img id="sceneImg" src="scene.jpg" alt="" draggable="false"><canvas id="fx" width="480" height="270"></canvas></div>
   <img id="pic" alt="" draggable="false">
   <div id="fade"></div>
+  <audio id="music" autoplay loop preload="auto">
+    <source src="https://lord-meca.github.io/ketto-loading-screen-xmas-temp/theme.mp3" type="audio/mpeg">
+  </audio>
 
   <script>
     // ====== CONFIG ======
@@ -111,6 +114,25 @@
       }
       return { step: step, reset: reset };
     })();
+
+    // ---- musique en boucle (volume fixe) ----
+    const MUSIC_VOLUME = 0.04;   // 0 = muet, 1 = max
+    const music = document.getElementById('music');
+    music.volume = MUSIC_VOLUME;
+    function tryPlay() {
+      if (!music.paused) return;
+      try {
+        const p = music.play();
+        if (p && p.catch) p.catch(() => {});
+      } catch (e) {}
+    }
+    music.addEventListener('canplay', tryPlay);
+    music.addEventListener('canplaythrough', tryPlay);
+    music.addEventListener('ended', () => { music.currentTime = 0; tryPlay(); });
+    window.addEventListener('load', tryPlay);
+    document.addEventListener('click', tryPlay);
+    setInterval(tryPlay, 1500);   // reessaie tant que ca ne joue pas
+    tryPlay();
 
     // ---- boucle d'animation (arretee pendant les transitions) ----
     let running = false, raf = 0, last = 0;
